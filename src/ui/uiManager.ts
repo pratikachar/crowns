@@ -73,9 +73,11 @@ import {
 import { renderFactionMiniMap } from '../engine/mapRenderer';
 import { TacticalBattleEngine, UnitStance } from '../engine/battle';
 import { audio } from '../audio';
+import { getPWAInstallState } from '../pwa';
 
 export interface UICallbacks {
   onStartNewCampaign: (factionId: string, victoryMode: VictoryMode, religionMode: boolean) => void;
+  onInstallApp: () => void;
   onStartTutorial: () => void;
   onExitTutorial: () => void;
   onTutorialBuildingsTab: () => void;
@@ -128,6 +130,7 @@ export class UIManager {
     | 'deck'
     | 'save_load'
     | 'exit'
+    | 'install'
     | 'confirm_main_menu'
     | 'faction_guide'
     | 'dev_auth'
@@ -296,6 +299,8 @@ export class UIManager {
       html += this.renderSettingsModal(settings);
     } else if (this.activeModal === 'exit') {
       html += this.renderExitModal();
+    } else if (this.activeModal === 'install') {
+      html += this.renderInstallModal();
     } else if (this.activeModal === 'confirm_main_menu') {
       html += this.renderConfirmMainMenuModal(state);
     } else if (this.activeModal === 'diplomacy' && state) {
@@ -374,6 +379,11 @@ export class UIManager {
 
   private renderTitleScreen(saveSlots: SaveSlotMeta[]): string {
     const hasSaves = saveSlots.length > 0;
+    const pwa = getPWAInstallState();
+    const installIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 19.5h15"/></svg>`;
+    const installButton = pwa.installed
+      ? `<button class="med-btn installed" disabled title="Crowns &amp; Cards is installed on this device">✓ APP INSTALLED</button>`
+      : `<button class="med-btn install" data-act="install-app" title="Install Crowns &amp; Cards as an app">${installIcon}<span>INSTALL APP</span></button>`;
     return `
       <div class="title-screen interactive">
         <div class="title-emblem">
@@ -386,6 +396,7 @@ export class UIManager {
             <button class="med-btn emerald" data-act="start-tutorial">TUTORIAL</button>
             ${hasSaves ? '<button class="med-btn emerald" data-act="continue-save">CONTINUE</button>' : ''}
             <button class="med-btn" data-act="open-load-menu">LOAD GAME${hasSaves ? ` (${saveSlots.length})` : ''}</button>
+            ${installButton}
             <button class="med-btn" data-act="open-settings">SETTINGS</button>
             <button class="med-btn" data-act="open-exit">EXIT</button>
           </div>
@@ -2031,6 +2042,79 @@ export class UIManager {
     `;
   }
 
+  private renderInstallModal(): string {
+    const pwa = getPWAInstallState();
+    let steps: string[];
+    let note = 'Installing lets Crowns &amp; Cards launch in its own window and play completely offline.';
+
+    if (pwa.platform === 'ios') {
+      steps = [
+        'Open this page in <strong>Safari</strong> on your iPhone or iPad.',
+        'Tap the <strong>Share</strong> button in the browser toolbar.',
+        'Choose <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.',
+      ];
+      note = 'Crowns &amp; Cards will launch full screen from your Home Screen, just like an app from the App Store.';
+    } else if (pwa.platform === 'android') {
+      if (pwa.browser === 'firefox') {
+        steps = [
+          'Open the browser menu (<strong>⋮</strong>).',
+          'Tap <strong>Install</strong> (or <strong>Add to Home screen</strong>).',
+          'Confirm to add Crowns &amp; Cards to your home screen.',
+        ];
+      } else if (pwa.browser === 'samsung') {
+        steps = [
+          'Tap the <strong>☰</strong> menu at the bottom of Samsung Internet.',
+          'Choose <strong>Add page to</strong> → <strong>Home screen</strong>.',
+          'Tap <strong>Add</strong> to install Crowns &amp; Cards.',
+        ];
+      } else {
+        steps = [
+          'Open the browser menu (<strong>⋮</strong>).',
+          'Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>).',
+          'Confirm to install Crowns &amp; Cards on your device.',
+        ];
+      }
+      note = 'Once installed, the game opens full screen and every map, card, and soundtrack works offline.';
+    } else {
+      if (pwa.browser === 'firefox') {
+        steps = [
+          'Firefox does not offer app installation — open this page in <strong>Chrome</strong> or <strong>Edge</strong> for the full app experience.',
+          'In Chrome or Edge, click the <strong>install icon</strong> in the address bar (a monitor with a down arrow).',
+          'Or open the browser menu and choose <strong>Install Crowns &amp; Cards</strong>.',
+        ];
+      } else if (pwa.browser === 'safari') {
+        steps = [
+          'In Safari, open the <strong>File</strong> menu and choose <strong>Add to Dock…</strong> (macOS Sonoma or later).',
+          'Click <strong>Add</strong> to install Crowns &amp; Cards.',
+          'Or open this page in <strong>Chrome</strong> / <strong>Edge</strong> and use the install icon in the address bar.',
+        ];
+      } else {
+        steps = [
+          'Look for the <strong>install icon</strong> in the address bar (a monitor with a down arrow).',
+          'Or open the browser menu (<strong>⋮</strong> / <strong>…</strong>) and choose <strong>Install Crowns &amp; Cards</strong> or <strong>Apps → Install this site as an app</strong>.',
+          'Click <strong>Install</strong> to add the game to your device.',
+        ];
+      }
+    }
+
+    return `
+      <div class="modal-backdrop interactive" role="dialog" aria-modal="true" aria-label="Install Crowns and Cards">
+        <div class="parchment-panel modal-box install-modal-box">
+          <div class="install-head">
+            <img src="assets/icons/icon-192.png" alt="" />
+            <h2>Install Crowns &amp; Cards</h2>
+          </div>
+          <p class="install-lead">Keep the realm one tap away — install the game on this device:</p>
+          <ol class="install-steps">${steps.map((step) => `<li>${step}</li>`).join('')}</ol>
+          <p class="install-note">${note}</p>
+          <div class="install-actions">
+            <button class="med-btn primary" data-act="close-modal">Got It</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   private renderConfirmMainMenuModal(state: CampaignState | null): string {
     const isTut = Boolean(state?.isTutorial);
     return `
@@ -2599,6 +2683,17 @@ export class UIManager {
         } else if (act === 'open-settings') {
           this.activeModal = 'settings';
           window.dispatchEvent(new CustomEvent('cc:rerender'));
+        } else if (act === 'install-app') {
+          const pwa = getPWAInstallState();
+          if (pwa.installed) {
+            this.showToast('Crowns & Cards is already installed.');
+            window.dispatchEvent(new CustomEvent('cc:rerender'));
+          } else if (pwa.canInstall) {
+            this.cb.onInstallApp();
+          } else {
+            this.activeModal = 'install';
+            window.dispatchEvent(new CustomEvent('cc:rerender'));
+          }
         } else if (act === 'open-dev-mode') {
           this.openDevModePrompt();
           window.dispatchEvent(new CustomEvent('cc:rerender'));

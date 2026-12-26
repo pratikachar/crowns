@@ -32,6 +32,8 @@ import { TacticalBattleEngine } from './engine/battle';
 import { UIManager } from './ui/uiManager';
 import { platformStorage } from './platform';
 import { audio } from './audio';
+import { initPWA, promptPWAInstall } from './pwa';
+import { preloadGameAssets } from './loader';
 
 const DEFAULT_SETTINGS: SettingsState = {
   masterVolume: 0.8,
@@ -102,6 +104,9 @@ class CrownsAndCardsApp {
     this.mapRenderer = new StrategicMapRenderer(this.flagImages, this.shipImages);
     this.ui = new UIManager(this.uiRoot, {
       onStartNewCampaign: (fid, mode, religionMode) => this.startCampaign(fid, mode, true, religionMode),
+      onInstallApp: () => {
+        void this.handleInstallApp();
+      },
       onStartTutorial: () => this.startTutorial(),
       onExitTutorial: () => this.exitTutorial(),
       onTutorialBuildingsTab: () => {
@@ -846,9 +851,25 @@ class CrownsAndCardsApp {
     this.rerenderUI();
   }
 
+  private async handleInstallApp(): Promise<void> {
+    const outcome = await promptPWAInstall();
+    if (outcome === 'accepted') {
+      this.ui.activeModal = null;
+      this.ui.showToast('Crowns & Cards installed! Launch it from your home screen or app menu.');
+    } else if (outcome === 'dismissed') {
+      this.ui.showToast('Installation cancelled. You can install any time from the main menu.');
+    } else {
+      this.ui.activeModal = 'install';
+    }
+    this.rerenderUI();
+  }
+
   private setupListeners(): void {
     window.addEventListener('resize', () => this.resizeCanvas());
     window.addEventListener('cc:rerender', () => this.rerenderUI());
+    window.addEventListener('crowns:install-changed', () => {
+      if (this.screen === 'title') this.rerenderUI();
+    });
     window.addEventListener('cc:screen', (e) => {
       const next = (e as CustomEvent).detail as ScreenMode;
       this.screen = next;
@@ -1337,6 +1358,48 @@ class CrownsAndCardsApp {
   }
 }
 
-document.fonts.ready.then(() => {
-  new CrownsAndCardsApp();
-});
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function preloadStatusFor(ratio: number): string {
+  if (ratio < 0.12) return 'Unrolling the map of medieval Europe…';
+  if (ratio < 0.36) return 'Raising the banners of the realms…';
+  if (ratio < 0.62) return 'Marshalling fleets along the coastlines…';
+  if (ratio < 0.86) return 'Summoning knights, levies, and card masters…';
+  return 'Gathering ancient chronicles and royal charters…';
+}
+
+async function bootGame(): Promise<void> {
+  initPWA();
+
+  const loader = window.CrownsLoader;
+
+  const preload = preloadGameAssets((ratio) => {
+    loader?.setProgress(ratio * 0.94, preloadStatusFor(ratio));
+  });
+
+  const minLoaderTime = wait(950);
+  const fontsReady = document.fonts
+    ? Promise.race([document.fonts.ready.then(() => undefined).catch(() => undefined), wait(2500)])
+    : Promise.resolve(undefined);
+
+  try {
+    await Promise.all([preload, minLoaderTime, fontsReady]);
+    loader?.setProgress(0.98, 'Summoning the royal court…');
+
+    new CrownsAndCardsApp();
+
+    // Let the first title-screen frame paint before the curtain lifts.
+    await Promise.race([
+      new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve())),
+      wait(350),
+    ]);
+    loader?.finish('The realm awaits your command…');
+  } catch (err) {
+    console.error('Crowns & Cards failed to start.', err);
+    loader?.finish('The realm awaits your command…');
+  }
+}
+
+void bootGame();

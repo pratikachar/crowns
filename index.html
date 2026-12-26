@@ -2,9 +2,33 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="pillowfort:mobile-ready">
+  <meta name="theme-color" content="#2b1d0e">
+  <meta name="description" content="Command a medieval realm across Europe from 1100 to 1400 CE. Play cards, manage provinces, forge alliances, and fight tactical battles in Crowns & Cards.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Crowns & Cards">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="assets/icons/favicon-48.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
   <title>Crowns and Cards — Medieval Europe Strategy</title>
+  <script>
+    // Capture the install prompt as early as possible, before the game bundle loads.
+    window.__crownsDeferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (event) {
+      event.preventDefault();
+      window.__crownsDeferredPrompt = event;
+      window.dispatchEvent(new Event('crowns:install-changed'));
+    });
+    window.addEventListener('appinstalled', function () {
+      window.__crownsDeferredPrompt = null;
+      window.dispatchEvent(new Event('crowns:install-changed'));
+    });
+  </script>
   <style>
     @font-face {
       font-family: 'MedievalSharp';
@@ -1911,16 +1935,520 @@
       animation: cardLandEpic 0.55s ease-out;
     }
 
+    /* Medieval Loading Screen */
+    .game-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+      background:
+        radial-gradient(ellipse at 50% 42%, rgba(124, 76, 28, 0.42) 0%, rgba(31, 18, 9, 0) 60%),
+        radial-gradient(ellipse at 50% 50%, #2c190c 0%, #160c05 56%, #080402 100%);
+      color: #fdf3d0;
+      overflow: hidden;
+      transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+    }
+    .game-loader::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.55;
+      background-image:
+        repeating-linear-gradient(45deg, rgba(212, 175, 55, 0.045) 0 2px, transparent 2px 16px),
+        repeating-linear-gradient(-45deg, rgba(212, 175, 55, 0.035) 0 2px, transparent 2px 16px);
+      -webkit-mask-image: radial-gradient(ellipse at center, transparent 12%, #000 86%);
+      mask-image: radial-gradient(ellipse at center, transparent 12%, #000 86%);
+    }
+    .game-loader::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      box-shadow: inset 0 0 150px 45px rgba(0, 0, 0, 0.82);
+    }
+    .game-loader.is-done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .loader-panel {
+      position: relative;
+      z-index: 1;
+      width: min(560px, 94vw);
+      padding: clamp(20px, 4.4vh, 34px) clamp(18px, 4vw, 42px) clamp(16px, 3vh, 24px);
+      text-align: center;
+      background: linear-gradient(180deg, rgba(49, 29, 14, 0.95) 0%, rgba(25, 14, 7, 0.97) 100%);
+      border: 2px solid var(--gold);
+      outline: 1px solid rgba(245, 215, 110, 0.35);
+      outline-offset: 4px;
+      border-radius: 10px;
+      box-shadow:
+        0 24px 70px rgba(0, 0, 0, 0.85),
+        inset 0 1px 0 rgba(255, 234, 170, 0.25),
+        0 0 60px rgba(212, 175, 55, 0.12);
+    }
+    .loader-panel::before {
+      content: '';
+      position: absolute;
+      inset: 7px;
+      border: 1px solid rgba(212, 175, 55, 0.24);
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    .loader-crest {
+      position: relative;
+      width: clamp(88px, 17vh, 126px);
+      height: clamp(88px, 17vh, 126px);
+      margin: 0 auto clamp(8px, 1.6vh, 14px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 35%, #5a3419 0%, #2a160a 68%, #180c05 100%);
+      border: 2px solid var(--gold);
+      box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.12), 0 10px 26px rgba(0, 0, 0, 0.65), inset 0 0 22px rgba(0, 0, 0, 0.65);
+      animation: loaderCrestGlow 2.8s ease-in-out infinite;
+    }
+    .loader-crest::after {
+      content: '';
+      position: absolute;
+      inset: -8px;
+      border-radius: 50%;
+      border: 1px dashed rgba(245, 215, 110, 0.42);
+      animation: loaderOrbit 20s linear infinite;
+    }
+    .loader-crest svg {
+      position: relative;
+      z-index: 1;
+      width: 78%;
+      height: 78%;
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.55));
+    }
+    @keyframes loaderCrestGlow {
+      0%, 100% {
+        box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.12), 0 0 24px rgba(212, 175, 55, 0.18), 0 10px 26px rgba(0, 0, 0, 0.65), inset 0 0 22px rgba(0, 0, 0, 0.65);
+      }
+      50% {
+        box-shadow: 0 0 0 5px rgba(212, 175, 55, 0.24), 0 0 38px rgba(245, 215, 110, 0.48), 0 10px 26px rgba(0, 0, 0, 0.65), inset 0 0 22px rgba(0, 0, 0, 0.65);
+      }
+    }
+    @keyframes loaderOrbit {
+      to { transform: rotate(360deg); }
+    }
+    .loader-kicker {
+      font-size: clamp(9.5px, 1.5vw, 11px);
+      font-weight: 700;
+      letter-spacing: 2.6px;
+      text-transform: uppercase;
+      color: #c9a85b;
+      margin-bottom: 3px;
+    }
+    .loader-title {
+      margin: 0;
+      font-family: 'MedievalSharp', Georgia, serif;
+      font-size: clamp(25px, 5.4vw, 40px);
+      letter-spacing: 2px;
+      line-height: 1.1;
+      color: var(--gold-bright);
+      text-shadow: 0 3px 10px rgba(0, 0, 0, 0.9), 0 0 24px rgba(212, 175, 55, 0.25);
+    }
+    .loader-divider {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: min(320px, 86%);
+      margin: clamp(7px, 1.4vh, 11px) auto clamp(7px, 1.5vh, 12px);
+      color: var(--gold);
+      font-size: 12px;
+    }
+    .loader-divider::before,
+    .loader-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(212, 175, 55, 0.75));
+    }
+    .loader-divider::after { transform: scaleX(-1); }
+    .loader-status {
+      min-height: 1.5em;
+      margin-bottom: clamp(9px, 1.8vh, 14px);
+      font-size: clamp(13px, 1.8vw, 15.5px);
+      letter-spacing: 0.3px;
+      color: #f3e4c3;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+    }
+    .loader-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: clamp(8px, 1.7vh, 13px);
+    }
+    .loader-bar-track {
+      position: relative;
+      flex: 1;
+      height: 17px;
+      border-radius: 9px;
+      background: rgba(9, 5, 2, 0.86);
+      border: 1.5px solid #8c6c43;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 234, 170, 0.14);
+      overflow: hidden;
+    }
+    .loader-bar-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 0;
+      border-radius: 7px;
+      background: linear-gradient(90deg, #7a4b12 0%, #d4af37 42%, #ffe08a 68%, #d4af37 100%);
+      background-size: 220% 100%;
+      box-shadow: 0 0 14px rgba(245, 215, 110, 0.5);
+      transition: width 0.28s ease;
+      animation: loaderShimmer 2.2s linear infinite;
+    }
+    .loader-bar-fill::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.05) 48%, rgba(0, 0, 0, 0.2) 100%);
+    }
+    .game-loader:not(.is-determinate) .loader-bar-fill {
+      width: 34%;
+      animation: loaderIndeterminate 1.35s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite, loaderShimmer 2.2s linear infinite;
+    }
+    @keyframes loaderShimmer {
+      0% { background-position: 0% 0; }
+      100% { background-position: -220% 0; }
+    }
+    @keyframes loaderIndeterminate {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(305%); }
+    }
+    .loader-percent {
+      width: 48px;
+      text-align: right;
+      font-family: 'MedievalSharp', Georgia, serif;
+      font-size: clamp(16px, 2.4vw, 20px);
+      color: var(--gold-bright);
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+      font-variant-numeric: tabular-nums;
+    }
+    .loader-tip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.8em;
+      padding: 0 4px;
+      font-size: clamp(11.5px, 1.55vw, 13px);
+      font-style: italic;
+      line-height: 1.4;
+      color: #cdb88d;
+    }
+    .loader-tip-inner {
+      transition: opacity 0.25s ease;
+    }
+    .loader-tip-inner.is-fading { opacity: 0; }
+    .loader-foot {
+      margin-top: clamp(8px, 1.5vh, 12px);
+      padding-top: 9px;
+      border-top: 1px solid rgba(212, 175, 55, 0.22);
+      font-size: 10px;
+      letter-spacing: 1.3px;
+      text-transform: uppercase;
+      color: #9b8257;
+    }
+
+    /* PWA Install Button & Install Help Modal */
+    .title-menu-stack .med-btn.install {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      background: linear-gradient(180deg, #f3d36a 0%, #b8891c 100%);
+      color: #231407;
+      border-color: #fff3b0;
+      font-weight: 700;
+      text-shadow: 0 1px 0 rgba(255, 245, 200, 0.55);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6), 0 0 18px rgba(245, 215, 110, 0.35), inset 0 1px 0 rgba(255, 250, 220, 0.65);
+    }
+    .title-menu-stack .med-btn.install:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.65), 0 0 26px rgba(245, 215, 110, 0.55), inset 0 1px 0 rgba(255, 250, 220, 0.65);
+    }
+    .title-menu-stack .med-btn.install svg {
+      width: 17px;
+      height: 17px;
+      flex-shrink: 0;
+    }
+    .title-menu-stack .med-btn.installed {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: linear-gradient(180deg, #277944 0%, #154428 100%);
+      border-color: #8fe0ac;
+      color: #effff4;
+    }
+    .title-menu-stack .med-btn.installed:disabled {
+      opacity: 0.9;
+      cursor: default;
+      filter: none;
+    }
+    .install-modal-box {
+      width: min(520px, 94vw);
+      padding: 18px 22px 20px;
+    }
+    .install-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 2px solid var(--wood-light);
+      padding-bottom: 9px;
+      margin-bottom: 12px;
+    }
+    .install-head img {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      border: 2px solid var(--wood);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+    .install-head h2 {
+      margin: 0 !important;
+      padding: 0 !important;
+      border: none !important;
+      font-size: 22px !important;
+    }
+    .install-lead {
+      margin: 0 0 10px;
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--ink);
+    }
+    .install-steps {
+      margin: 0 0 12px;
+      padding-left: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 14px;
+      line-height: 1.4;
+      color: var(--ink);
+    }
+    .install-steps li::marker {
+      color: var(--crimson);
+      font-weight: 700;
+    }
+    .install-note {
+      margin: 0 0 14px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--ink-muted);
+      background: rgba(92, 58, 33, 0.1);
+      border: 1px solid rgba(92, 58, 33, 0.28);
+      border-radius: 5px;
+    }
+    .install-actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+
+    @media (max-height: 520px) {
+      .loader-crest { width: 66px; height: 66px; margin-bottom: 6px; }
+      .loader-panel { padding: 14px 22px 12px; }
+      .loader-divider { margin: 4px auto 5px; }
+      .loader-status { margin-bottom: 7px; }
+      .loader-bar-row { margin-bottom: 6px; }
+      .loader-tip { min-height: 2.2em; }
+      .loader-foot { display: none; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .draw-flight-mover,
       .draw-flip-inner {
         animation-duration: 0.01ms !important;
         animation-delay: 0ms !important;
       }
+      .loader-crest,
+      .loader-crest::after,
+      .loader-bar-fill {
+        animation: none !important;
+        transition: none !important;
+      }
+      .game-loader,
+      .loader-tip-inner {
+        transition-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
 <body>
+  <div id="game-loader" class="game-loader" role="status" aria-live="polite" aria-label="Loading Crowns and Cards">
+    <div class="loader-panel">
+      <div class="loader-crest" aria-hidden="true">
+        <svg viewBox="0 0 120 100" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="loaderGold" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#fff0a6"/>
+              <stop offset="52%" stop-color="#e8bd4c"/>
+              <stop offset="100%" stop-color="#a66c12"/>
+            </linearGradient>
+          </defs>
+          <path d="M22 74 L15 35 L39 52 L60 22 L81 52 L105 35 L98 74 Z" fill="url(#loaderGold)" stroke="#2d1808" stroke-width="4" stroke-linejoin="round"/>
+          <rect x="22" y="73" width="76" height="13" rx="4" fill="url(#loaderGold)" stroke="#2d1808" stroke-width="4"/>
+          <circle cx="15" cy="33" r="6" fill="#fff3bd" stroke="#2d1808" stroke-width="3"/>
+          <circle cx="60" cy="20" r="6.5" fill="#fff3bd" stroke="#2d1808" stroke-width="3"/>
+          <circle cx="105" cy="33" r="6" fill="#fff3bd" stroke="#2d1808" stroke-width="3"/>
+          <circle cx="40" cy="79.5" r="3" fill="#b22424" stroke="#2d1808" stroke-width="1.5"/>
+          <circle cx="60" cy="79.5" r="3" fill="#207a4a" stroke="#2d1808" stroke-width="1.5"/>
+          <circle cx="80" cy="79.5" r="3" fill="#2a58a8" stroke="#2d1808" stroke-width="1.5"/>
+        </svg>
+      </div>
+      <div class="loader-kicker">The Chronicles of Europe</div>
+      <h2 class="loader-title">CROWNS &amp; CARDS</h2>
+      <div class="loader-divider" aria-hidden="true"><span>✦</span></div>
+      <div class="loader-status" id="loader-status">Unrolling the map of medieval Europe…</div>
+      <div class="loader-bar-row">
+        <div class="loader-bar-track" id="loader-progressbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="loader-bar-fill" id="loader-fill"></div>
+        </div>
+        <div class="loader-percent" id="loader-percent">0%</div>
+      </div>
+      <div class="loader-tip"><span class="loader-tip-inner" id="loader-tip-inner">Tip: Drag cards from your hand straight onto regions of the map.</span></div>
+      <div class="loader-foot">Preparing banners, fleets &amp; ancient alliances</div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById('game-loader');
+      if (!el) return;
+      var fill = document.getElementById('loader-fill');
+      var pct = document.getElementById('loader-percent');
+      var statusEl = document.getElementById('loader-status');
+      var tipInner = document.getElementById('loader-tip-inner');
+      var bar = document.getElementById('loader-progressbar');
+      var tips = [
+        'Tip: Drag cards from your hand straight onto regions of the map.',
+        'Tip: A well-timed alliance can turn the tide of a long war.',
+        'Tip: Seasoned troops fight harder — and veterans grow stronger each battle.',
+        'Tip: Crusades and Jihad reshape the balance of power across Christendom.',
+        'Tip: Install Crowns & Cards from the main menu to play offline, full screen.',
+        'Tip: Generals rally nearby companies — keep them close to the front line.'
+      ];
+      var tipIndex = 0;
+      var tipTimer = null;
+      var target = 0;
+      var shown = 0;
+      var rafId = 0;
+      var finishing = false;
+      var finalized = false;
+      var raf = window.requestAnimationFrame
+        ? window.requestAnimationFrame.bind(window)
+        : function (cb) { return window.setTimeout(function () { cb(Date.now()); }, 16); };
+
+      function setFill() {
+        var percent = Math.round(shown * 100);
+        if (fill) fill.style.width = (shown * 100).toFixed(2) + '%';
+        if (pct) pct.textContent = percent + '%';
+        if (bar) bar.setAttribute('aria-valuenow', String(percent));
+      }
+
+      function finalize() {
+        if (finalized) return;
+        finalized = true;
+        if (rafId) {
+          if (window.cancelAnimationFrame) window.cancelAnimationFrame(rafId);
+          else window.clearTimeout(rafId);
+          rafId = 0;
+        }
+        if (tipTimer) { window.clearInterval(tipTimer); tipTimer = null; }
+        el.classList.add('is-done');
+        el.setAttribute('aria-hidden', 'true');
+        window.setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
+      }
+
+      function tick() {
+        rafId = 0;
+        if (finalized) return;
+        var diff = target - shown;
+        if (diff > 0) {
+          shown += Math.max(diff * 0.16, 0.002);
+          if (shown > target) shown = target;
+        }
+        setFill();
+        if (!finishing) {
+          if (target - shown > 0.001) rafId = raf(tick);
+        } else if (shown < 0.995) {
+          rafId = raf(tick);
+        } else {
+          shown = 1;
+          setFill();
+          finalize();
+        }
+      }
+
+      function ensureTick() {
+        if (!rafId && !finalized) rafId = raf(tick);
+      }
+
+      function setStatus(text) {
+        if (!text || !statusEl) return;
+        if (statusEl.textContent !== text) statusEl.textContent = text;
+      }
+
+      function rotateTip() {
+        if (!tipInner || finishing || finalized) return;
+        tipInner.classList.add('is-fading');
+        window.setTimeout(function () {
+          if (finishing || finalized) return;
+          tipIndex = (tipIndex + 1) % tips.length;
+          tipInner.textContent = tips[tipIndex];
+          tipInner.classList.remove('is-fading');
+        }, 260);
+      }
+
+      tipTimer = window.setInterval(rotateTip, 3400);
+
+      window.CrownsLoader = {
+        setProgress: function (progress, status) {
+          if (finalized) return;
+          var value = Number(progress);
+          if (!isFinite(value)) value = 0;
+          value = Math.max(0, Math.min(1, value));
+          el.classList.add('is-determinate');
+          if (value > target) target = value;
+          if (status) setStatus(status);
+          ensureTick();
+        },
+        setStatus: setStatus,
+        finish: function (message) {
+          if (finalized || finishing) return;
+          finishing = true;
+          target = 1;
+          if (message) setStatus(message);
+          el.classList.add('is-determinate', 'is-finishing');
+          if (tipTimer) { window.clearInterval(tipTimer); tipTimer = null; }
+          ensureTick();
+        }
+      };
+
+      // Safety net: never leave the player trapped behind the loading screen.
+      window.setTimeout(function () {
+        if (!finishing && !finalized && window.CrownsLoader) {
+          window.CrownsLoader.finish('The realm awaits your command…');
+        }
+      }, 24000);
+    })();
+  </script>
   <canvas id="game-canvas"></canvas>
   <div id="ui-root"></div>
   <div id="card-draw-layer" aria-hidden="true"></div>
