@@ -32,5 +32,5 @@
 
 ## Next Steps
 
-- [ ] Commit and push loader + PWA changes to `origin/main`.
+- [x] Commit and push loader + PWA changes to `origin/main` (commit `7e63fe9`).
 - [ ] Optional future polish: in-app "update available" prompt, app shortcuts in manifest, screenshots in manifest for richer install UI.
